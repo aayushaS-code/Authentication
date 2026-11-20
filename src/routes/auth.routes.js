@@ -1,0 +1,41 @@
+import {Router} from "express";
+import * as authController from "../controllers/auth.controller.js";
+
+const authRouter = Router();
+
+/**
+ * POST /api/auth/register
+ */
+authRouter.post("/register" , authController.register);
+
+
+/**
+ * POST /api/auth/login
+ */
+authRouter.post("/login", authController.login);
+
+
+/**
+ * GET /api/auth/getme
+ */
+authRouter.get("/getme", authController.getme);
+
+/**
+ * GET /api/auth/refreshToken
+ */
+authRouter.get("/refreshToken", authController.refreshToken);
+
+
+/**
+ * GET /api/auth/logout
+ */
+authRouter.get("/logout", authController.logout);
+
+
+/**
+ * GET /api/auth/logoutAll
+ */
+authRouter.get("/logoutAll", authController.logoutAll);
+
+
+export default authRouter;
