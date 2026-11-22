@@ -3,6 +3,9 @@ import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import config from "../config/config.js";
 import sessionModel from "../models/session.model.js";
+import { generateOtp, getOtpHtml } from "../utils/utils.js";
+import { sendEmail } from "../services/email.service.js";
+import otpModel from "../models/otp.model.js";
 
 export async function register(req, res) {
   const { username, email, password } = req.body;
@@ -28,45 +31,18 @@ export async function register(req, res) {
     password: hashedPassword,
   });
 
-  const refreshToken = jwt.sign(
-    {
-      id: user._id,
-    },
-    config.JWT_SECRET_KEY,
-    {
-      expiresIn: "7d",
-    },
-  );
+  const otp = generateOtp();
+  const html = getOtpHtml(otp);
 
-  const refreshTokenHash = crypto
-    .createHash("sha-256")
-    .update(refreshToken)
-    .digest("hex");
+  const otpHash = crypto.createHash("sha256").update(otp).digest("hex");
 
-  const session = await sessionModel.create({
-    userId: user._id,
-    refreshTokenHash,
-    ip: req.ip,
-    userAgent: req.headers["user-agent"],
+  await otpModel.create({
+    email,
+    user: user._id,
+    otpHash,
   });
 
-  const accessToken = jwt.sign(
-    {
-      id: user._id,
-      sessionId: session._id,
-    },
-    config.JWT_SECRET_KEY,
-    {
-      expiresIn: "15m",
-    },
-  );
-
-  res.cookie("refreshToken", refreshToken, {
-    httpOnly: true,
-    secure: true,
-    sameSite: "strict",
-    maxAge: 7 * 24 * 60 * 60 * 1000,
-  });
+  await sendEmail(email, "OTP Verification", `Your OTP code is ${otp}`, html);
 
   return res.status(201).json({
     message: "User registered successfully",
@@ -74,7 +50,6 @@ export async function register(req, res) {
       username: user.username,
       email: user.email,
     },
-    accessToken,
   });
 }
 
@@ -89,8 +64,14 @@ export async function login(req, res) {
     });
   }
 
+  if (!user.verified) {
+    return res.status(401).json({
+      message: "user not verified",
+    });
+  }
+
   const hashedPassword = crypto
-    .createHash("sha-256")
+    .createHash("sha256")
     .update(password)
     .digest("hex");
 
@@ -107,7 +88,7 @@ export async function login(req, res) {
   });
 
   const refreshTokenHash = crypto
-    .createHash("sha-256")
+    .createHash("sha256")
     .update(refreshToken)
     .digest("hex");
 
@@ -177,7 +158,7 @@ export async function refreshToken(req, res) {
   const decoded = jwt.verify(refreshToken, config.JWT_SECRET_KEY);
 
   const refreshTokenHash = crypto
-    .createHash("sha-256")
+    .createHash("sha256")
     .update(refreshToken)
     .digest("hex");
 
@@ -205,7 +186,7 @@ export async function refreshToken(req, res) {
   });
 
   const newRefreshTokenHash = crypto
-    .createHash("sha-256")
+    .createHash("sha256")
     .update(newRefreshToken)
     .digest("hex");
 
@@ -237,7 +218,7 @@ export async function logout(req, res) {
   const decoded = jwt.verify(refreshToken, config.JWT_SECRET_KEY);
 
   const refreshTokenHash = crypto
-    .createHash("sha-256")
+    .createHash("sha256")
     .update(refreshToken)
     .digest("hex");
 
@@ -287,5 +268,36 @@ export async function logoutAll(req, res) {
 
   return res.status(200).json({
     message: "logged out from all devices successfully",
+  });
+}
+
+export async function verifyEmail(req, res) {
+  const { email, otp } = req.body;
+
+  const otpHash = crypto.createHash("sha256").update(otp).digest("hex");
+
+  const otpDoc = await otpModel.findOne({ email, otpHash });
+
+  if (!otpDoc) {
+    return res.status(400).json({
+      message: "Invalid OTP",
+    });
+  }
+
+  const user = await userModel.findByIdAndUpdate(otpDoc.user, {
+    verified: true,
+  },{
+    new:true
+  });
+
+  await otpModel.deleteMany({ user: otpDoc.user });
+
+  return res.status(200).json({
+    message: "Email verified successfully",
+    user: {
+      username: user.username,
+      email: user.email,
+      verified: user.verified,
+    },
   });
 }

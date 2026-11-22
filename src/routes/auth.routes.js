@@ -37,5 +37,10 @@ authRouter.get("/logout", authController.logout);
  */
 authRouter.get("/logoutAll", authController.logoutAll);
 
+/**
+ * POST /api/auth/verifyEmail
+ */
+authRouter.post("/verifyEmail" ,authController.verifyEmail);
+
 
 export default authRouter;
